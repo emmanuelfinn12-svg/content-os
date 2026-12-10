@@ -109,11 +109,49 @@ _pool = None
 _pool_lock = threading.Lock()
 
 
+class ErrorBaseDatos(Exception):
+    """Error de conexión con Supabase, con un mensaje que explica qué revisar."""
+
+
+def probar_conexion():
+    import psycopg
+
+    url = database_url() or ""
+    if "[YOUR-PASSWORD]" in url or "TU_CONTRASE" in url:
+        raise ErrorBaseDatos("En DATABASE_URL todavía está el texto [YOUR-PASSWORD]: cámbialo por la contraseña "
+                             "de tu base de datos de Supabase (sin corchetes).")
+    if "pooler.supabase.com" not in url and "supabase.co" in url:
+        raise ErrorBaseDatos("DATABASE_URL es la conexión directa de Supabase, que no funciona desde Streamlit Cloud. "
+                             "En Supabase: Connect → Direct → Method: Session pooler, y copia esa dirección "
+                             "(contiene «pooler.supabase.com»).")
+    try:
+        psycopg.connect(url, connect_timeout=10, prepare_threshold=None).close()
+    except psycopg.OperationalError as e:
+        detalle = str(e).lower()
+        if "password authentication failed" in detalle or "wrong password" in detalle:
+            raise ErrorBaseDatos("Supabase rechazó la contraseña de DATABASE_URL. Revisa que sea la contraseña de la "
+                                 "base de datos (o cámbiala en Supabase: Project Settings → Database → Reset database "
+                                 "password) y que solo tenga letras y números.")
+        if "tenant or user not found" in detalle or "tenant/user" in detalle:
+            raise ErrorBaseDatos("Supabase no reconoce el usuario de DATABASE_URL. Debe empezar con "
+                                 "«postgresql://postgres.TU_ID_DE_PROYECTO:» (copia la dirección completa de Session pooler).")
+        if "could not translate host" in detalle or "name or service not known" in detalle or "network is unreachable" in detalle:
+            raise ErrorBaseDatos("No se encontró el servidor de DATABASE_URL. Copia de nuevo la dirección de "
+                                 "Session pooler desde Supabase (Connect → Direct → Session pooler).")
+        if "timeout" in detalle or "timed out" in detalle:
+            raise ErrorBaseDatos("Supabase no respondió a tiempo. Revisa que el proyecto esté activo (no en pausa) y "
+                                 "que DATABASE_URL sea la dirección de Session pooler.")
+        raise ErrorBaseDatos(f"No se pudo conectar con Supabase: {str(e).splitlines()[0][:200]}")
+    except psycopg.ProgrammingError as e:
+        raise ErrorBaseDatos(f"DATABASE_URL tiene un formato inválido: {str(e)[:200]}")
+
+
 def _pool_pg():
     """Un pool de conexiones a Supabase compartido por toda la app (incluidas las búsquedas en segundo plano)."""
     global _pool
     with _pool_lock:
         if _pool is None:
+            probar_conexion()  # da un error claro en vez de un "PoolTimeout" sin detalles
             from psycopg.rows import dict_row
             from psycopg_pool import ConnectionPool
 

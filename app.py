@@ -62,7 +62,12 @@ def _preparar_base_de_datos(destino: str):
     return True
 
 
-_preparar_base_de_datos(db.database_url() or str(db.DB_PATH))
+try:
+    _preparar_base_de_datos(db.database_url() or str(db.DB_PATH))
+except db.ErrorBaseDatos as e:
+    st.error(f"**No se pudo conectar con la base de datos.** {e}", icon="🗄️")
+    st.caption("Después de corregir DATABASE_URL en Settings → Secrets, recarga esta página.")
+    st.stop()
 
 # Pasos de una pieza de contenido (lo que ve el usuario) ↔ etapa guardada en la base de datos
 PASOS = ["Análisis", "Ideas", "Guion", "Grabar", "Editar", "Publicar", "Resultados"]
