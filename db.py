@@ -1,6 +1,14 @@
-"""Capa de datos SQLite de Content OS."""
+"""Capa de datos de Content OS.
+
+- En tu computadora: SQLite (archivo content_os.db).
+- En la web: PostgreSQL (Supabase) si existe la clave DATABASE_URL en secrets.toml o en el entorno.
+El resto de la app no nota la diferencia.
+"""
 import json
+import os
+import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -79,8 +87,63 @@ CREATE TABLE IF NOT EXISTS config (
 """
 
 
+def database_url() -> str | None:
+    url = os.environ.get("DATABASE_URL")
+    if url:
+        return url
+    try:
+        import streamlit as st
+
+        if "DATABASE_URL" in st.secrets:
+            return st.secrets["DATABASE_URL"]
+    except Exception:
+        pass
+    return None
+
+
+def usa_postgres() -> bool:
+    return bool(database_url())
+
+
+_pool = None
+_pool_lock = threading.Lock()
+
+
+def _pool_pg():
+    """Un pool de conexiones a Supabase compartido por toda la app (incluidas las búsquedas en segundo plano)."""
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            from psycopg.rows import dict_row
+            from psycopg_pool import ConnectionPool
+
+            _pool = ConnectionPool(
+                database_url(), min_size=1, max_size=5, open=True, timeout=20,
+                kwargs={"autocommit": True, "row_factory": dict_row, "prepare_threshold": None},
+            )
+        return _pool
+
+
+def _sql_pg(sql: str) -> str:
+    """Traduce los parámetros de SQLite (? y :nombre) al formato de PostgreSQL."""
+    sql = sql.replace("?", "%s")
+    return re.sub(r"(?<!:):([A-Za-z_]\w*)", r"%(\1)s", sql)
+
+
+class _ConPG:
+    def __init__(self, raw):
+        self.raw = raw
+
+    def execute(self, sql: str, params=()):
+        return self.raw.execute(_sql_pg(sql), params or None)
+
+
 @contextmanager
 def conectar():
+    if usa_postgres():
+        with _pool_pg().connection() as raw:
+            yield _ConPG(raw)
+        return
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     try:
@@ -90,7 +153,20 @@ def conectar():
         con.close()
 
 
+def _schema_pg() -> list[str]:
+    sql = SCHEMA.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY")
+    sql = sql.replace(" INTEGER", " BIGINT").replace(" REAL", " DOUBLE PRECISION")
+    sql = re.sub(r"--[^\n]*", "", sql)
+    return [s.strip() for s in sql.split(";") if s.strip()]
+
+
 def init_db():
+    if usa_postgres():
+        with conectar() as con:
+            for sentencia in _schema_pg():
+                con.execute(sentencia)
+            con.execute("ALTER TABLE videos ADD COLUMN IF NOT EXISTS seguidores BIGINT")
+        return
     with conectar() as con:
         con.executescript(SCHEMA)
         columnas = {f["name"] for f in con.execute("PRAGMA table_info(videos)")}
@@ -121,11 +197,11 @@ def set_config(clave: str, valor: str):
 # ---------- contenido ----------
 def crear_contenido(titulo: str, nicho: str) -> int:
     with conectar() as con:
-        cur = con.execute(
-            "INSERT INTO contenido (titulo, nicho, etapa_actual, fecha_creacion) VALUES (?, ?, ?, ?)",
+        fila = con.execute(
+            "INSERT INTO contenido (titulo, nicho, etapa_actual, fecha_creacion) VALUES (?, ?, ?, ?) RETURNING id",
             (titulo, nicho, ETAPAS[0], ahora()),
-        )
-        return cur.lastrowid
+        ).fetchone()
+        return fila["id"]
 
 
 def listar_contenido():

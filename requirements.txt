@@ -1,4 +1,6 @@
-# Versiones probadas con Python 3.12 (diciembre 2026)
+# Librerías de Content OS (versiones probadas con Python 3.12, diciembre 2026).
+# Esto es lo que instala la versión web (Streamlit Cloud).
+# En tu computadora instala también Whisper:  python -m pip install -r requirements-whisper.txt
 streamlit>=1.68
 anthropic>=2.19
 pydantic>=2.14
@@ -7,4 +9,4 @@ requests>=2.34
 apify-client>=3.6
 yt-dlp>=2026.12.6
 instaloader>=4.16
-openai-whisper>=20250625
+psycopg[binary,pool]>=3.3

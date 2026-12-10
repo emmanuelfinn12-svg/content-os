@@ -20,7 +20,49 @@ import transcriber
 
 st.set_page_config(page_title="Content OS", page_icon="🎬", layout="wide", initial_sidebar_state="collapsed")
 estilo.aplicar()
-db.init_db()
+
+# Las búsquedas corren en otro hilo: dejamos las claves también en el entorno para que las lea.
+for _clave in ("APIFY_TOKEN", "ANTHROPIC_API_KEY", "DATABASE_URL"):
+    try:
+        if _clave in st.secrets and not os.environ.get(_clave):
+            os.environ[_clave] = st.secrets[_clave]
+    except Exception:
+        pass
+
+
+def pedir_contrasena():
+    """Si existe APP_PASSWORD en los secrets (versión web), la app pide contraseña antes de mostrarse."""
+    try:
+        clave = st.secrets.get("APP_PASSWORD", "")
+    except Exception:
+        clave = ""
+    if not clave or st.session_state.get("autenticado"):
+        return
+    import hmac
+
+    st.markdown('<div class="hero"><h1>Content <span class="acento">OS</span></h1>'
+                "<p>Escribe la contraseña para entrar.</p></div>", unsafe_allow_html=True)
+    _, centro, _ = st.columns([1, 2, 1])
+    with centro.form("login", border=False):
+        escrita = st.text_input("Contraseña", type="password", label_visibility="collapsed", placeholder="Contraseña")
+        if st.form_submit_button("Entrar", type="primary", width="stretch"):
+            if hmac.compare_digest(escrita.encode(), str(clave).encode()):
+                st.session_state["autenticado"] = True
+                st.rerun()
+            st.error("Contraseña incorrecta.")
+    st.stop()
+
+
+pedir_contrasena()
+
+
+@st.cache_resource(show_spinner=False)
+def _preparar_base_de_datos(destino: str):
+    db.init_db()  # crea las tablas una sola vez por servidor (no en cada clic)
+    return True
+
+
+_preparar_base_de_datos(db.database_url() or str(db.DB_PATH))
 
 # Pasos de una pieza de contenido (lo que ve el usuario) ↔ etapa guardada en la base de datos
 PASOS = ["Análisis", "Ideas", "Guion", "Grabar", "Editar", "Publicar", "Resultados"]
@@ -37,15 +79,6 @@ TOPE_AUTO_MIN = 240  # los cronómetros automáticos no suman más de 4 h por tr
 
 def error(e):
     st.error(str(e), icon="😕")
-
-
-# Las búsquedas corren en otro hilo: dejamos las claves también en el entorno para que las lea.
-for _clave in ("APIFY_TOKEN", "ANTHROPIC_API_KEY"):
-    try:
-        if _clave in st.secrets and not os.environ.get(_clave):
-            os.environ[_clave] = st.secrets[_clave]
-    except Exception:
-        pass
 
 ESPERA = {"TikTok": "≈1 min", "Instagram": "≈20 s", "YouTube": "≈15 s"}
 
@@ -338,13 +371,14 @@ def pagina_descubrir():
         videos = sorted(videos, key=lambda x: (x["vistas"] / x["seguidores"]) if x.get("seguidores") else 0, reverse=True)
 
     por_fila = 5
-    for inicio in range(0, len(videos), por_fila):
-        cols = st.columns(por_fila)
-        for col, v in zip(cols, videos[inicio:inicio + por_fila]):
-            with col:
-                st.markdown(estilo.tarjeta(v), unsafe_allow_html=True)
-                if st.button("Ver", key=f"ver_{v['red']}_{v['id']}", width="stretch"):
-                    ver_video(v)
+    with st.container(key="grilla"):  # en el celular se ven 2 por fila (ver estilo.py)
+        for inicio in range(0, len(videos), por_fila):
+            cols = st.columns(por_fila)
+            for col, v in zip(cols, videos[inicio:inicio + por_fila]):
+                with col:
+                    st.markdown(estilo.tarjeta(v), unsafe_allow_html=True)
+                    if st.button("Ver", key=f"ver_{v['red']}_{v['id']}", width="stretch"):
+                        ver_video(v)
 
 
 # =====================================================================

@@ -28,7 +28,7 @@ if errorlevel 1 (
 echo.
 echo   Instalando librerias (puede tardar 5-10 minutos la primera vez)...
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-whisper.txt
 if errorlevel 1 (
     echo   [X] Hubo un error instalando las librerias. Revisa el mensaje de arriba.
     pause

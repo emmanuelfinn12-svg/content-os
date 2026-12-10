@@ -1,4 +1,4 @@
-﻿# 🎬 Content OS
+# 🎬 Content OS
 
 **Encuentra los videos que ya funcionan en tu nicho y conviértelos en tu próximo contenido.**
 
@@ -45,7 +45,8 @@ Content OS es una aplicación web local (corre en tu computadora y se usa desde 
 | `apify-client` | Búsquedas en TikTok e Instagram |
 | `yt-dlp` | Búsqueda y datos de YouTube / descarga de videos |
 | `instaloader` | Lectura de perfiles de Instagram usados como referencia |
-| `openai-whisper` | Transcripción local de videos sin subtítulos (descarga ~150 MB la primera vez; instala PyTorch, ~1–2 GB) |
+| `openai-whisper` | Transcripción local de videos sin subtítulos (descarga ~150 MB la primera vez; instala PyTorch, ~1–2 GB). Solo en computadoras: está en `requirements-whisper.txt` |
+| `psycopg` | Conexión con la base de datos de Supabase (versión web) |
 | `pandas`, `requests` | Datos y descargas |
 
 ---
@@ -69,7 +70,7 @@ Content OS es una aplicación web local (corre en tu computadora y se usa desde 
 ```bash
 git clone https://github.com/emmanuelfinn12-svg/content-os.git
 cd content-os
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-whisper.txt   # o requirements.txt si no quieres Whisper
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # en Windows: copy
 # edita .streamlit/secrets.toml y pega tus claves
 python -m streamlit run app.py --server.port 8502
@@ -91,6 +92,35 @@ Luego abre `http://localhost:8502`.
 - **Arranque automático (Windows):** ejecuta `activar_inicio_automatico.ps1` (clic derecho → *Ejecutar con PowerShell*) y la app se abrirá sola, minimizada, cada vez que enciendas la computadora. Para desactivarlo: `Win + R` → `shell:startup` → borra *Content OS.lnk*.
 - Las búsquedas siguen corriendo aunque cambies de sección; te avisa cuando terminan.
 - Cada video se analiza **una sola vez**; el resultado queda guardado y no se vuelve a cobrar.
+
+---
+
+## 🌐 Versión web (usarla desde el teléfono, sin tener la computadora encendida)
+
+Se publica gratis con **Streamlit Community Cloud** (aloja la app) + **Supabase** (guarda tus datos).
+
+**1. Base de datos (Supabase)**
+1. Crea una cuenta en [supabase.com](https://supabase.com) → **New project**. Guarda la contraseña de la base de datos.
+2. En el proyecto, botón **Connect** → pestaña **Connection string** → método **Session pooler** → copia la URI y reemplaza `[YOUR-PASSWORD]` por tu contraseña.
+   (Usa *Session pooler*: la conexión directa no funciona desde Streamlit Cloud.)
+
+**2. Publicar la app (Streamlit Community Cloud)**
+1. Entra a [share.streamlit.io](https://share.streamlit.io) con tu cuenta de GitHub.
+2. **Create app** → *Deploy a public app from GitHub* → repositorio `content-os`, rama `main`, archivo `app.py`.
+3. En **Advanced settings**: Python **3.12** y en **Secrets** pega:
+   ```toml
+   ANTHROPIC_API_KEY = "sk-ant-..."
+   APIFY_TOKEN = "apify_api_..."
+   DATABASE_URL = "postgresql://postgres.xxxx:TU_CONTRASEÑA@aws-0-xx.pooler.supabase.com:5432/postgres"
+   APP_PASSWORD = "una-contraseña-para-entrar"
+   ```
+4. **Deploy**. En 2–5 minutos tendrás un enlace `https://tu-app.streamlit.app` que funciona en el teléfono.
+
+**Diferencias con la versión de computadora**
+- No incluye Whisper (es demasiado pesado para el servidor gratis): los videos se analizan con sus subtítulos o su descripción. Casi todos los de TikTok, Instagram y YouTube traen subtítulos.
+- `APP_PASSWORD` protege la app: sin la contraseña nadie puede usar tus claves aunque tenga el enlace.
+- Si nadie la usa en varios días, la app "se duerme" y tarda ~30 s en despertar.
+- Cada persona que quiera su propia versión web debe publicarla con sus propias cuentas y claves.
 
 ---
 
@@ -134,7 +164,3 @@ Luego abre `http://localhost:8502`.
 | Fallan las búsquedas de YouTube | Actualiza yt-dlp: `python -m pip install -U yt-dlp` |
 
 ---
-
-## 🗺️ Próximamente
-
-- Versión web (sin depender de tener la computadora encendida, usable desde el teléfono).

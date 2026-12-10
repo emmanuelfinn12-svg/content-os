@@ -1,0 +1,4 @@
+# Instalación completa para tu computadora: todo lo de requirements.txt + Whisper
+# (transcribe localmente los videos que no traen subtítulos; descarga PyTorch, ~1-2 GB).
+-r requirements.txt
+openai-whisper>=20250625

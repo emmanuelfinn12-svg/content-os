@@ -46,6 +46,19 @@ h1, h2, h3 { letter-spacing: -0.02em; font-weight: 800 !important; }
 .kpi b { font-size: 1.4rem; display: block; }
 .kpi span { color: #A1A1AA; font-size: .8rem; }
 .vacio { text-align: center; padding: 3rem 1rem; color: #A1A1AA; border: 1px dashed #2E2E34; border-radius: 16px; }
+
+/* Celular */
+@media (max-width: 640px) {
+  .block-container { padding-left: .8rem; padding-right: .8rem; }
+  .hero { margin: 1rem 0 .8rem; }
+  .hero h1 { font-size: 2rem; }
+  .hero p { font-size: .95rem; }
+  .st-key-grilla [data-testid="stHorizontalBlock"] { flex-direction: row !important; flex-wrap: wrap !important; gap: .6rem !important; }
+  .st-key-grilla [data-testid="stColumn"] { flex: 0 0 calc(50% - .3rem) !important; width: calc(50% - .3rem) !important;
+                                             min-width: calc(50% - .3rem) !important; }
+  .st-key-grilla [data-testid="stColumn"]:empty { display: none; }
+  .vcard .vistas { font-size: .95rem; }
+}
 </style>
 """
 

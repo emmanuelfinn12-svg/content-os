@@ -15,6 +15,13 @@ class ErrorTranscripcion(Exception):
 _modelo = None
 
 
+def disponible() -> bool:
+    """Whisper es opcional: se instala en computadoras (requirements-whisper.txt), no en la versión web."""
+    import importlib.util
+
+    return importlib.util.find_spec("whisper") is not None
+
+
 def _cargar_modelo():
     global _modelo
     if _modelo is None:
@@ -58,6 +65,8 @@ def _descargar(video: dict, carpeta: Path) -> Path:
 def transcribir(video: dict) -> str:
     if not video.get("es_video", True):
         raise ErrorTranscripcion("Este post es una imagen, no tiene audio para transcribir.")
+    if not disponible():  # versión web: sin Whisper se analiza con subtítulos o descripción
+        raise ErrorTranscripcion("Whisper no está instalado en este equipo.")
     if not shutil.which("ffmpeg"):
         raise ErrorTranscripcion("Whisper necesita ffmpeg instalado y en el PATH.")
     local = video.get("archivo")
