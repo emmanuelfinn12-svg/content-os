@@ -352,6 +352,13 @@ def _textos_video(url: str, red: str) -> tuple[list[str], str]:
     """Caption + hashtags del video de referencia, y su autor."""
     if red == "Instagram":
         m = re.search(r"/(?:p|reel|reels|tv)/([^/?#]+)", url)
+        if m and apify_token():
+            try:
+                items = _instagram_apify(url.split("?")[0], 1)
+                if items:
+                    return [items[0].get("caption") or ""], items[0].get("ownerUsername") or ""
+            except ErrorScraper:
+                pass
         if m:
             try:
                 import instaloader
@@ -375,6 +382,15 @@ def _textos_perfil(url: str, red: str) -> tuple[list[str], str]:
         videos = tiktok(f"@{usuario}", limite=10, pausa=0)
         return [v["descripcion"] for v in videos], usuario
     if red == "Instagram":
+        # Apify primero: Instagram bloquea a Instaloader en servidores (versión web) y pide iniciar sesión.
+        if apify_token():
+            try:
+                items = _instagram_apify(f"https://www.instagram.com/{usuario}/", 10)
+                textos = [i.get("caption") or "" for i in items]
+                if any(t.strip() for t in textos):
+                    return textos, usuario
+            except ErrorScraper:
+                pass
         from scrapers import instagram_cuenta
 
         videos = instagram_cuenta(usuario, limite=10, pausa=0.5)
@@ -512,6 +528,16 @@ def buscar(red: str, consulta: str, cantidad: int = 20, periodo: str = "Cualquie
 
 # ---------------------------------------------------------------- Métricas de tu publicación
 ACTOR_INSTAGRAM_POST = "apify/instagram-scraper"
+
+
+def _instagram_apify(url: str, limite: int) -> list[dict]:
+    """Publicaciones de un perfil o post público de Instagram vía Apify (~0,003 USD por publicación)."""
+    items = _correr_actor(
+        ACTOR_INSTAGRAM_POST,
+        {"directUrls": [url], "resultsType": "posts", "resultsLimit": limite, "addParentData": False},
+        limite, 0.5,
+    )
+    return [i for i in items if not i.get("error")]
 
 
 def metricas_publicacion(url: str) -> dict:
