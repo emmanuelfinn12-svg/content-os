@@ -1,4 +1,4 @@
-# 🎬 Content OS
+﻿# 🎬 Content OS
 
 **Encuentra los videos que ya funcionan en tu nicho y conviértelos en tu próximo contenido.**
 
@@ -67,7 +67,7 @@ Content OS es una aplicación web local (corre en tu computadora y se usa desde 
 ### Opción manual (Windows, Mac o Linux)
 
 ```bash
-git clone https://github.com/<usuario>/content-os.git
+git clone https://github.com/emmanuelfinn12-svg/content-os.git
 cd content-os
 python -m pip install -r requirements.txt
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # en Windows: copy
