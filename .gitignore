@@ -1,0 +1,23 @@
+# --- Claves: NUNCA se suben ---
+.streamlit/secrets.toml
+.env
+*.key
+
+# --- Datos personales de cada usuario ---
+content_os.db
+content_os.db-journal
+media/
+*.mp4
+*.m4a
+*.mp3
+*.wav
+
+# --- Archivos de Python / herramientas locales ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+.claude/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,218 @@
+"""Capa de datos SQLite de Content OS."""
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+
+DB_PATH = Path(__file__).parent / "content_os.db"
+
+ETAPAS = [
+    "Investigación",
+    "Adaptación",
+    "Guion",
+    "Grabación",
+    "Edición",
+    "Publicación",
+    "Análisis",
+    "Optimización",
+]
+
+# Columnas de tiempo (minutos) por etapa cronometrada
+COLUMNAS_TIEMPO = {
+    "investigacion": "tiempo_investigacion",
+    "adaptacion": "tiempo_adaptacion",
+    "guion": "tiempo_guion",
+    "grabacion": "tiempo_grabacion",
+    "edicion": "tiempo_edicion",
+}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS contenido (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    titulo TEXT NOT NULL,
+    nicho TEXT,
+    etapa_actual TEXT DEFAULT 'Investigación',
+    fecha_creacion TEXT,
+    tiempo_investigacion REAL DEFAULT 0,
+    tiempo_adaptacion REAL DEFAULT 0,
+    tiempo_guion REAL DEFAULT 0,
+    tiempo_grabacion REAL DEFAULT 0,
+    tiempo_edicion REAL DEFAULT 0,
+    guion_final TEXT,
+    metricas_reales TEXT,
+    analisis_ia TEXT,
+    ideas_ia TEXT,
+    -- columnas adicionales del flujo
+    video_referencia TEXT,
+    transcripcion TEXT,
+    idea_seleccionada TEXT,
+    checklist_grabacion TEXT,
+    checklist_edicion TEXT,
+    fecha_publicacion TEXT,
+    red_publicacion TEXT,
+    url_publicacion TEXT,
+    meta_vistas INTEGER,
+    analisis_resultados_ia TEXT
+);
+
+CREATE TABLE IF NOT EXISTS videos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    red TEXT,
+    url TEXT UNIQUE,
+    autor TEXT,
+    descripcion TEXT,
+    vistas INTEGER,
+    likes INTEGER,
+    comentarios INTEGER,
+    compartidos INTEGER,
+    viral_score REAL,
+    transcripcion TEXT,
+    analisis_ia TEXT,
+    fecha_captura TEXT
+);
+
+CREATE TABLE IF NOT EXISTS config (
+    clave TEXT PRIMARY KEY,
+    valor TEXT
+);
+"""
+
+
+@contextmanager
+def conectar():
+    con = sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    try:
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+def init_db():
+    with conectar() as con:
+        con.executescript(SCHEMA)
+        columnas = {f["name"] for f in con.execute("PRAGMA table_info(videos)")}
+        if "seguidores" not in columnas:  # la Skill de Análisis compara métricas contra seguidores
+            con.execute("ALTER TABLE videos ADD COLUMN seguidores INTEGER")
+
+
+def ahora() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ---------- config ----------
+def get_config(clave: str, defecto: str = "") -> str:
+    with conectar() as con:
+        fila = con.execute("SELECT valor FROM config WHERE clave = ?", (clave,)).fetchone()
+    return fila["valor"] if fila else defecto
+
+
+def set_config(clave: str, valor: str):
+    with conectar() as con:
+        con.execute(
+            "INSERT INTO config (clave, valor) VALUES (?, ?) "
+            "ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor",
+            (clave, valor),
+        )
+
+
+# ---------- contenido ----------
+def crear_contenido(titulo: str, nicho: str) -> int:
+    with conectar() as con:
+        cur = con.execute(
+            "INSERT INTO contenido (titulo, nicho, etapa_actual, fecha_creacion) VALUES (?, ?, ?, ?)",
+            (titulo, nicho, ETAPAS[0], ahora()),
+        )
+        return cur.lastrowid
+
+
+def listar_contenido():
+    with conectar() as con:
+        return [dict(f) for f in con.execute("SELECT * FROM contenido ORDER BY id DESC")]
+
+
+def get_contenido(cid: int) -> dict | None:
+    with conectar() as con:
+        fila = con.execute("SELECT * FROM contenido WHERE id = ?", (cid,)).fetchone()
+    return dict(fila) if fila else None
+
+
+def actualizar_contenido(cid: int, **campos):
+    if not campos:
+        return
+    campos = {k: (json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v) for k, v in campos.items()}
+    asignaciones = ", ".join(f"{k} = ?" for k in campos)
+    with conectar() as con:
+        con.execute(f"UPDATE contenido SET {asignaciones} WHERE id = ?", (*campos.values(), cid))
+
+
+def sumar_tiempo(cid: int, etapa: str, minutos: float):
+    columna = COLUMNAS_TIEMPO[etapa]
+    with conectar() as con:
+        con.execute(
+            f"UPDATE contenido SET {columna} = COALESCE({columna}, 0) + ? WHERE id = ?",
+            (round(minutos, 2), cid),
+        )
+
+
+def avanzar_etapa(cid: int, etapa: str):
+    """Mueve la pieza a `etapa` solo si es posterior a la actual."""
+    pieza = get_contenido(cid)
+    if not pieza:
+        return
+    actual = ETAPAS.index(pieza["etapa_actual"]) if pieza["etapa_actual"] in ETAPAS else 0
+    if ETAPAS.index(etapa) > actual:
+        actualizar_contenido(cid, etapa_actual=etapa)
+
+
+def eliminar_contenido(cid: int):
+    with conectar() as con:
+        con.execute("DELETE FROM contenido WHERE id = ?", (cid,))
+
+
+def promedios_tiempo() -> dict:
+    cols = ", ".join(f"AVG(NULLIF({c}, 0)) AS {e}" for e, c in COLUMNAS_TIEMPO.items())
+    with conectar() as con:
+        fila = con.execute(f"SELECT {cols} FROM contenido").fetchone()
+    return {k: (fila[k] or 0) for k in COLUMNAS_TIEMPO}
+
+
+# ---------- videos investigados ----------
+def guardar_video(v: dict) -> int:
+    with conectar() as con:
+        con.execute(
+            """INSERT INTO videos (red, url, autor, descripcion, vistas, likes, comentarios, compartidos,
+                                   viral_score, seguidores, fecha_captura)
+               VALUES (:red, :url, :autor, :descripcion, :vistas, :likes, :comentarios, :compartidos,
+                       :viral_score, :seguidores, :fecha)
+               ON CONFLICT(url) DO UPDATE SET vistas = excluded.vistas, likes = excluded.likes,
+                   comentarios = excluded.comentarios, compartidos = excluded.compartidos,
+                   viral_score = excluded.viral_score,
+                   seguidores = COALESCE(excluded.seguidores, videos.seguidores)""",
+            {**v, "seguidores": v.get("seguidores"), "fecha": ahora()},
+        )
+        return con.execute("SELECT id FROM videos WHERE url = ?", (v["url"],)).fetchone()["id"]
+
+
+def get_video(url: str) -> dict | None:
+    with conectar() as con:
+        fila = con.execute("SELECT * FROM videos WHERE url = ?", (url,)).fetchone()
+    return dict(fila) if fila else None
+
+
+def actualizar_video(url: str, **campos):
+    campos = {k: (json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v) for k, v in campos.items()}
+    asignaciones = ", ".join(f"{k} = ?" for k in campos)
+    with conectar() as con:
+        con.execute(f"UPDATE videos SET {asignaciones} WHERE url = ?", (*campos.values(), url))
+
+
+def cargar_json(texto):
+    if not texto:
+        return None
+    try:
+        return json.loads(texto)
+    except (TypeError, json.JSONDecodeError):
+        return None
