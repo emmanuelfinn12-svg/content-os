@@ -87,18 +87,29 @@ CREATE TABLE IF NOT EXISTS config (
 """
 
 
+def _codificar_contrasena(url: str) -> str:
+    """Permite contraseñas con símbolos (@ # % & / ?): las codifica para que la dirección sea válida."""
+    from urllib.parse import quote, unquote
+
+    url = url.strip()
+    m = re.match(r"^(postgres(?:ql)?://)([^:/@]+):(.*)@([^@]+)$", url)
+    if not m:
+        return url
+    inicio, usuario, clave, resto = m.groups()
+    return f"{inicio}{usuario}:{quote(unquote(clave), safe='')}@{resto}"
+
+
 def database_url() -> str | None:
     url = os.environ.get("DATABASE_URL")
-    if url:
-        return url
-    try:
-        import streamlit as st
+    if not url:
+        try:
+            import streamlit as st
 
-        if "DATABASE_URL" in st.secrets:
-            return st.secrets["DATABASE_URL"]
-    except Exception:
-        pass
-    return None
+            if "DATABASE_URL" in st.secrets:
+                url = st.secrets["DATABASE_URL"]
+        except Exception:
+            pass
+    return _codificar_contrasena(url) if url else None
 
 
 def usa_postgres() -> bool:
@@ -143,7 +154,7 @@ def probar_conexion():
                                  "que DATABASE_URL sea la dirección de Session pooler.")
         raise ErrorBaseDatos(f"No se pudo conectar con Supabase: {str(e).splitlines()[0][:200]}")
     except psycopg.ProgrammingError as e:
-        raise ErrorBaseDatos(f"DATABASE_URL tiene un formato inválido: {str(e)[:200]}")
+        raise ErrorBaseDatos("DATABASE_URL tiene un formato inválido. Copia de nuevo la dirección de Session pooler desde Supabase y reemplaza solo [YOUR-PASSWORD] por tu contraseña.")
 
 
 def _pool_pg():
