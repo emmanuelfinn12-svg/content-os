@@ -46,7 +46,7 @@ def pedir_contrasena():
     with centro.form("login", border=False):
         escrita = st.text_input("Contraseña", type="password", label_visibility="collapsed", placeholder="Contraseña")
         if st.form_submit_button("Entrar", type="primary", width="stretch"):
-            if hmac.compare_digest(escrita.encode(), str(clave).encode()):
+            if hmac.compare_digest(escrita.strip().encode(), str(clave).strip().encode()):
                 st.session_state["autenticado"] = True
                 st.rerun()
             st.error("Contraseña incorrecta.")
